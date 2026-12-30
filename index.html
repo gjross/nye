@@ -30,6 +30,7 @@ body.idle #ui,body.idle #top{opacity:.0}body.idle{cursor:none}
 #boom{background:#ffc23d}#melt{background:#5fe0ff}#sur{background:#ff6fae}
 #big i{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(12,6,30,.62);transform:scaleX(0);transform-origin:right}
 #big button.lock{filter:grayscale(.9) brightness(.55)}
+#ui{pointer-events:none}#big,#row{pointer-events:auto}
 #row{display:flex;overflow-x:auto;max-width:900px;margin:0 auto 12px;scrollbar-width:none;visibility:hidden;opacity:0;transform:translateY(12px);transition:.25s}
 #row.on{visibility:visible;opacity:1;transform:none}#row::-webkit-scrollbar{display:none}
 .pill{flex:none;height:44px;padding:0 17px;margin:0 4px;border-radius:22px;background:rgba(14,10,38,.78);font-size:13px;font-weight:600;white-space:nowrap}
@@ -243,23 +244,25 @@ var TARGET=Date.UTC(2027,0,1,6,0,0);            // midnight US Central
 var DRIFT=90000,POUR=10000,SLOT=DRIFT+POUR,PICK=180000,LAST=120000,PARTY=180000;
 var ORDER=['sky','metal','lava','warp','kaleido','sand','city'];
 var NAMES={sky:'Fireworks sky',metal:'Liquid metal',lava:'Lava lamp',warp:'Warp speed',kaleido:'Kaleidoscope',sand:'Sand clock',city:'Neon city'};
-// Every 181.FM and Radio Paradise address below was played for 6 seconds on 2026-12-30. If one stops, the next in its list takes over.
-var F=function(n){return'https://listen.181fm.com/181-'+n+'_128k.mp3'},S=function(n){return['https://ice2.somafm.com/'+n+'-128-mp3','https://ice4.somafm.com/'+n+'-128-mp3']};
+// Every address below was played for 6 seconds on 2026-12-30. If one stops, the next in its list takes over. SomaFM refused every request, so it is not used.
+var F=function(n){return'https://listen.181fm.com/181-'+n+'_128k.mp3'};
 var CHANNELS=[
 {n:'Party',by:'181.FM Party 181',u:[F('party'),F('power')]},
 {n:'Hits right now',by:'181.FM Power 181',u:[F('power'),F('party')]},
-{n:'80s',by:'181.FM Awesome 80s',u:[F('awesome80s')].concat(S('u80s'))},
+{n:'80s',by:'181.FM Awesome 80s',u:[F('awesome80s'),F('hairband')]},
 {n:'90s',by:'181.FM Star 90s',u:[F('star90s'),F('90sdance')]},
 {n:'90s dance',by:'181.FM 90s Dance',u:[F('90sdance'),F('star90s')]},
 {n:'Old school hip hop',by:'181.FM Old School',u:[F('oldschool'),F('jammin')]},
 {n:'Club',by:'181.FM Energy 98',u:[F('energy98'),F('energy93')]},
-{n:'Dubstep',by:'SomaFM Dub Step Beyond',u:S('dubstep').concat([F('energy93')])},
+{n:'Techno',by:'181.FM Techno Club',u:[F('technoclub'),F('energy93')]},
 {n:'Classic rock',by:'181.FM The Eagle',u:[F('eagle'),'https://stream.radioparadise.com/rock-128']},
 {n:'Hard rock',by:'181.FM The Rock',u:[F('hardrock'),F('eagle')]},
 {n:'Country',by:"181.FM Kickin' Country",u:[F('kickincountry'),F('realcountry')]},
 {n:'A bit of everything',by:'Radio Paradise',u:['https://stream.radioparadise.com/mp3-128','https://stream.radioparadise.com/rock-128']},
-{n:'Chill',by:'SomaFM Groove Salad',u:S('groovesalad').concat(['https://stream.radioparadise.com/mp3-128'])},
-{n:'The weird one',by:'SomaFM Space Station',u:S('spacestation').concat(['https://stream.radioparadise.com/mp3-128'])}
+{n:'Alternative',by:'181.FM The Buzz',u:[F('buzz'),F('hardrock')]},
+{n:'Hair bands',by:'181.FM 80s Hairband',u:[F('hairband'),F('hardrock')]},
+{n:'Chill',by:'181.FM Chilled Out',u:[F('chilled'),'https://stream.radioparadise.com/mp3-128']},
+{n:'The weird one',by:'181.FM Trance Jazz',u:[F('trancejazz'),F('chilled')]}
 ];
 
 
@@ -268,10 +271,16 @@ var CHANNELS=[
 var base=Date.now()-performance.now(),clk={err:null,src:'this device',at:0,jump:Date.now()-performance.now()};
 function real(){return performance.now()+base}
 function sample(){var a=performance.now();return fetch(location.href.split(/[?#]/)[0]+'?t='+Math.random().toString(36).slice(2),{method:'HEAD',cache:'no-store'}).then(function(r){
+  fresh(r.headers.get('etag'));
   var b=performance.now(),mid=(a+b)/2,D=Date.parse(r.headers.get('date')||''),x=/S(\d+\.\d+)/.exec(r.headers.get('x-timer')||'');
   if(x){var s=parseFloat(x[1])*1000;if(s%1000>=500)s-=1000;       // this header rounds its whole seconds up past the half; measured
     if(!D||(s-D>-300&&s-D<1300))return{o:s-mid,e:(b-a)/2+2,src:'the web server'}}
   if(D)return{lo:D-b,hi:D+1000-a};return null}).catch(function(){return null})}
+// When a new version of the page goes up, screens that aren't playing music reload themselves, but never close to midnight.
+var tag0=null,odd=0;
+function fresh(e){if(!e)return;e=e.replace(/^W\//,'');if(!tag0){tag0=e;return}if(e===tag0){odd=0;return}if(++odd<8||listening||priv||sim)return;var r=TARGET-real();if(r<900000&&r>-900000)return;
+  try{if(Date.now()-(+sessionStorage.getItem('nye-re')||0)<900000)return;sessionStorage.setItem('nye-re',Date.now())}catch(x){return}
+  location.replace(location.href.split(/[?#]/)[0]+'?v='+Date.now())}
 function sync(){var best=null,lo=-Infinity,hi=Infinity,n=0;
   function step(){if(n++>=12)return done();return sample().then(function(s){
     if(s&&s.src){if(!best||s.e<best.e)best=s}else if(s){lo=Math.max(lo,s.lo);hi=Math.min(hi,s.hi)}else if(n>3&&!best&&lo===-Infinity)return done();
