@@ -309,9 +309,8 @@ function locked(){var r=TARGET-now();return dj.lock||(r<LAST&&r>-20000)}
 function sceneNow(){var ph=phase(),t=real();if(ph==='last'||ph==='party')return'sky';if(dj.hold&&t<dj.hold.u)return dj.hold.s;if(pick&&t<pick.u)return pick.s;return ORDER[drift(t)]}
 function drift(t){var n=ORDER.length;return(((anchor.i+Math.floor((t-anchor.t)/SLOT))%n)+n)%n}
 
-// ---------- Link between screens: two free public MQTT relays at once, every message sent to both.
-// ntfy.sh, on the ordinary web port, always carries the DJ's choices and carries button pushes when neither MQTT relay is up. ----------
-var RELAYS=window.NYE_RELAYS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],socks=[],seen={};
+// ---------- Link between screens: three free public MQTT relays at once, every message sent to all. Any one of them is enough. ----------
+var RELAYS=window.NYE_RELAYS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'],socks=[],seen={};
 var enc=new TextEncoder(),dec=new TextDecoder();
 function str(s){var b=enc.encode(s);return[b.length>>8,b.length&255].concat([].slice.call(b))}
 function pkt(h,b){var l=b.length,o=[h];do{var d=l%128;l=l>>7;o.push(l?d|128:d)}while(l);return new Uint8Array(o.concat(b))}
@@ -324,16 +323,9 @@ function link(u,k){var ws,wait=2000,L={up:false,send:function(t,m,r){if(L.up)ws.
         if(h>>4===3){var tl=p[0]*256+p[1];if(p.length<6000)hear(dec.decode(p.slice(2,2+tl)).slice(KEYS.topic.length+1),dec.decode(p.slice(2+tl)))}}};
     ws.onclose=function(){L.up=false;clearInterval(ping);linkText();setTimeout(go,wait);wait=Math.min(wait*1.7,30000)};ws.onerror=function(){}}
   go()}
-var NT='https://ntfy.sh/'+KEYS.topic.replace('/','-')+'-',nt={};
 function mq(){return socks.some(function(s){return s.up})}
-function anyUp(){return mq()||!!(nt.dj&&nt.dj.up)||!!(nt.ev&&nt.ev.up)}
-function ntOpen(t){var L=nt[t]={up:false,want:true},w=4000;(function go(){if(!L.want)return;try{L.ws=new WebSocket(NT.replace('https','wss')+t+'/ws'+(t==='dj'?'?since=latest':''))}catch(e){return}
-  L.ws.onopen=function(){L.up=true;w=4000;linkText()};L.ws.onmessage=function(e){try{var m=JSON.parse(e.data);if(m.event==='message'&&m.message.length<4000){var o=JSON.parse(m.message);hear(o.t,o.m)}}catch(x){}};
-  L.ws.onclose=function(){L.up=false;linkText();setTimeout(go,w);w=Math.min(w*2,60000)}})()}
-function ntCheck(){var need=!mq();if(need&&!(nt.ev&&nt.ev.want))ntOpen('ev');if(!need&&nt.ev&&nt.ev.want){nt.ev.want=false;if(nt.ev.ws)nt.ev.ws.close()}}
-function ntSay(t,m){fetch(NT+(t==='dj'?'dj':'ev'),{method:'POST',body:JSON.stringify({t:t,m:m})}).catch(function(){})}
-function say(t,o,keep){var m=typeof o==='string'?o:JSON.stringify(o);socks.forEach(function(s){s.send(KEYS.topic+'/'+t,m,keep)});if(t==='dj'||!mq())ntSay(t,m)}
-function linkText(){var n=socks.filter(function(s){return s.up}).length;$('link').textContent=anyUp()?'Linked to the other screens ('+(n+(nt.dj&&nt.dj.up?1:0))+' of 3 relays up).':'Not linked to other screens right now. Everything still works on this one.'}
+function say(t,o,keep){var m=typeof o==='string'?o:JSON.stringify(o);socks.forEach(function(s){s.send(KEYS.topic+'/'+t,m,keep)})}
+function linkText(){var n=socks.filter(function(s){return s.up}).length;$('link').textContent=n?'Linked to the other screens ('+n+' of '+socks.length+' relays up).':'Not linked to other screens right now. Everything still works on this one.'}
 function hear(t,m){try{
   if(t==='dj'){var o=JSON.parse(m);if(typeof o.d==='string'&&typeof o.s==='string')verify(o.d,o.s).then(function(ok){if(ok)takeDj(JSON.parse(o.d))}).catch(function(){});return}
   var e=JSON.parse(m);if(t==='an'){if(okAnchor(e)&&e.t>anchor.t)anchor={i:e.i,t:e.t};return}
@@ -350,7 +342,7 @@ var lastDj=null;
 
 // ---------- The three buttons ----------
 var COOL={boom:4000,melt:14000,sur:16000},cool={boom:[0,0],melt:[0,0],sur:[0,0]},SUR=['fake','ball','confetti','birds','ufo','duck'],lastSur=store('sur');
-function push(k){if(locked()||real()<cool[k][1])return;var e={k:k,id:Math.random().toString(36).slice(2),at:Math.round(real()+(mq()?350:anyUp()?700:30)),x:Math.random()};
+function push(k){if(locked()||real()<cool[k][1])return;var e={k:k,id:Math.random().toString(36).slice(2),at:Math.round(real()+(mq()?350:30)),x:Math.random()};
   if(k==='sur'){var c=SUR.filter(function(s){return s!==lastSur});e.s=c[Math.floor(Math.random()*c.length)]}
   if(k==='melt')e.i=(drift(real())+1)%ORDER.length;
   seen[e.id]=1;say('ev',e);if(k==='melt')say('an',{i:e.i,t:e.at},true);act(e)}
@@ -501,8 +493,8 @@ $('lagt').onclick=function(){if(!ctx())return;for(var i=1;i<=6;i++)(function(i){
 $('resync').onclick=function(){$('acc').textContent='Checking...';sync()};
 $('chk').onclick=function(){CHANNELS.forEach(function(c,i){good[i]=null;var n=0;(function go(){if(n>=c.u.length){good[i]=false;return drawDj()}var a=new Audio(),done=false,u=c.u[n++];a.muted=true;function end(ok){if(done)return;done=true;a.removeAttribute('src');a.load();if(ok){good[i]=true;drawDj()}else go()}a.onplaying=function(){end(true)};a.onerror=function(){end(false)};setTimeout(function(){end(false)},10000);a.src=u;var p=a.play();if(p)p.catch(function(){})})()});drawDj()};
 
-window.NYE={real:real,sim:setSim,pick:function(k){pick={s:k,u:real()+PICK}},fx:startFx,push:push,state:function(){return{cur:cur,from:from,scale:scale,dj:dj,anchor:anchor,clk:clk,up:socks.map(function(s){return s.up}).concat([!!(nt.dj&&nt.dj.up),!!(nt.ev&&nt.ev.up)]),au:au.currentTime,vol:au.volume,src:au.src,pickd:pick,lock:locked(),txt:$('t').textContent}},T:TARGET};
-nowText();rowDraw();alive();accText();sync();RELAYS.forEach(link);ntOpen('dj');setTimeout(ntCheck,7000);setInterval(ntCheck,15000);setInterval(function(){if(priv&&lastDj)say('dj',lastDj,true)},1800000);requestAnimationFrame(frame);
+window.NYE={real:real,sim:setSim,pick:function(k){pick={s:k,u:real()+PICK}},fx:startFx,push:push,state:function(){return{cur:cur,from:from,scale:scale,dj:dj,anchor:anchor,clk:clk,up:socks.map(function(s){return s.up}),au:au.currentTime,vol:au.volume,src:au.src,pickd:pick,lock:locked(),txt:$('t').textContent}},T:TARGET};
+nowText();rowDraw();alive();accText();sync();RELAYS.forEach(link);setInterval(function(){if(priv&&lastDj)say('dj',lastDj,true)},1800000);requestAnimationFrame(frame);
 })();
 </script>
 </body></html>
