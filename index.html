@@ -20,7 +20,12 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3
 #clock.ten #t{font-size:min(84vw,78vh)}#clock.ten #t span{width:auto}
 #clock.ten.pop #t{animation:pop 1s ease-out}@keyframes pop{0%{transform:scale(1.35);opacity:.2}18%{transform:scale(1);opacity:1}100%{transform:scale(.93)}}
 #clock.ny #t{font-size:min(12.6vw,21vh);white-space:normal;line-height:1.02}#clock.ny #t b{display:block;font-size:2.1em;font-weight:800}
-#msg{position:fixed;left:6vw;right:6vw;top:46%;text-align:center;font-weight:800;font-size:min(9vw,11vh);line-height:1.1;pointer-events:none;opacity:0;transform:scale(.9);transition:.5s;text-shadow:0 3px 30px #0a0620,0 0 6px #0a0620;overflow-wrap:break-word}
+#cities{display:flex;flex-wrap:wrap;justify-content:center;width:94vw;max-width:1100px;margin:1.2vh auto 0;padding:5px 8px;border-radius:16px;background:rgba(8,5,28,.6)}
+#cities div{width:33.3%;padding:4px 2px;font-size:13px;line-height:1.3}#cities b{display:block;font-weight:600;font-size:16px}#cities .done b{color:#ffd35c}
+@media(min-width:700px){#cities div{width:16.6%;font-size:max(13px,1.7vh)}#cities b{font-size:max(17px,2.6vh)}}
+#clock.min #cities,#clock.ten #cities{display:none!important}
+#clock.late #t{font-size:min(8.6vw,11vh)}
+#msg{position:fixed;left:6vw;right:6vw;top:56%;text-align:center;font-weight:800;font-size:min(9vw,9vh);line-height:1.1;pointer-events:none;opacity:0;transform:scale(.9);transition:.5s;text-shadow:0 3px 30px #0a0620,0 0 6px #0a0620;overflow-wrap:break-word}
 #msg.on{opacity:1;transform:none}
 #ui{position:fixed;left:0;right:0;bottom:0;padding:70px 14px 16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));transition:opacity .8s;background:linear-gradient(transparent,rgba(5,4,20,.62));text-align:center}
 body.idle #ui,body.idle #top{opacity:.0}body.idle{cursor:none}
@@ -49,7 +54,7 @@ body.idle #ui,body.idle #top{opacity:.0}body.idle{cursor:none}
 @media(max-width:600px){#clock{top:88px}#clock.ten{top:0}}
 </style></head><body>
 <canvas id="gl"></canvas><canvas id="fx"></canvas>
-<div id="clock"><div id="sub">until midnight</div><div id="t"></div></div>
+<div id="clock"><div id="sub">until midnight</div><div id="t"></div><div id="cities"></div></div>
 <div id="msg" role="status"></div><div id="test"></div>
 <div id="top"><button class="pill" id="now">Listen here</button><button class="pill" id="open">DJ</button></div>
 <div id="ui"><div id="row"></div><div id="big"><button id="boom">BOOM<i></i></button><button id="melt">MELT<i></i></button><button id="sur">SURPRISE<i></i></button></div></div>
@@ -296,7 +301,7 @@ setInterval(accText,20000);
 
 // ---------- Test time ----------
 var sim=null;function now(){return sim?sim.t+(real()-sim.r)*sim.s:real()}
-function setSim(t,s){sim=t===null?null:{t:t,r:real(),s:s};midnightDone=false;stopTicks();$('test').style.display=sim?'block':'none';drawSim()}
+function setSim(t,s){sim=t===null?null:{t:t,r:real(),s:s};midnightDone=false;cityHit={};cityKey=null;stopTicks();$('test').style.display=sim?'block':'none';drawSim()}
 function drawSim(){var a=[['11:55 PM',-300],['11:57:50',-130],['One minute to go',-65],['12 seconds to go',-12],['Just after midnight',5]];
   $('sims').innerHTML='';a.forEach(function(x){btn($('sims'),x[0],false,function(){setSim(TARGET+x[1]*1000,1);djOpen(false)})});btn($('sims'),'Return to real time',!sim,function(){setSim(null)});
   $('spd').innerHTML='';[1,10,60,600].forEach(function(s){btn($('spd'),s===1?'Normal speed':s+' times faster',!!sim&&sim.s===s,function(){setSim(now(),s)})})}
@@ -396,18 +401,25 @@ function frame(t){requestAnimationFrame(frame);var dt=t-lastT;lastT=t;tick();dra
 
 // ---------- Countdown ----------
 var shown='',midnightDone=false,cl=$('clock');
+// Other cities' midnights, in true time. A city hides only around our own midnight.
+var CITIES=[['New York',5],['Denver',7],['Los Angeles',8],['Honolulu',10],['London',0],['Tokyo',-9]].map(function(c){return{n:c[0],t:Date.UTC(2027,0,1,c[1])}}),cityKey=null,cityHit={};
+function cityTick(r){var n=now(),hide=(r<=61000&&r>-PARTY)||fxk==='fake',k=hide?'':''+Math.ceil((CITIES[0].t-n)/1000);if(k===cityKey)return;cityKey=k;
+  var w=$('cities');w.style.display=hide?'none':'';if(hide)return;if(!w.firstChild)CITIES.forEach(function(c){var d=document.createElement('div');d.textContent=c.n;c.b=document.createElement('b');d.appendChild(c.b);c.d=d;w.appendChild(d)});
+  CITIES.forEach(function(c){var s=Math.ceil((c.t-n)/1000),h=Math.floor(s/3600);c.b.textContent=s>0?(h?h+':'+two(Math.floor(s/60)%60):Math.floor(s/60))+':'+two(s%60):'2027';c.d.className=s>0?'':'done';
+    if(s<=0&&s>-3&&!cityHit[c.n]){cityHit[c.n]=real()+12000;boomAt=performance.now();bigBurst(.5)}else if(s>0)cityHit[c.n]=0})}
+function cityMsg(t){for(var i=0;i<CITIES.length;i++)if(cityHit[CITIES[i].n]>t)return'Happy New Year, '+CITIES[i].n+'!';return''}
 function digits(s){return s.split('').map(function(c){return'<span'+(c===':'?' class="c"':'')+'>'+c+'</span>'}).join('')}
 function two(n){return(n<10?'0':'')+n}
-function tick(){var r=TARGET-now(),s=Math.ceil(r/1000),txt,cls='',sub='until midnight';
+function tick(){var r=TARGET-now(),s=Math.ceil(r/1000),txt,cls='',sub='until midnight here';cityTick(r);
   if(r>60000){var d=Math.floor(s/3600);txt=digits((d?d+':'+two(Math.floor(s/60)%60):Math.floor(s/60))+':'+two(s%60))}
   else if(r>10000){txt=digits(''+s);cls='min'}else if(r>0){txt=digits(''+s);cls='ten'}
-  else{txt='Happy New Year<b>2027</b>';cls='ny';sub=''}
+  else{txt='Happy New Year<b>2027</b>';cls=r<-PARTY?'ny late':'ny';sub=''}
   if(fxk==='fake'){txt=fakeTxt;cls=fakeCls;sub=fakeSub}
   var key=txt+cls+sub;if(key!==shown){shown=key;$('t').innerHTML=txt;$('sub').textContent=sub;cl.className=cls;$("ui").style.visibility=cls==="ten"?"hidden":"";if(cls==='ten'){void cl.offsetWidth;cl.className='ten pop'}}
   if(r<=0&&r>-2000&&!midnightDone){midnightDone=true;boomAt=performance.now();for(var i=0;i<3;i++)bigBurst(Math.random());startFx('confetti')}
   if(sim)$('test').textContent='TEST TIME '+new Date(now()).toLocaleTimeString('en-US',{timeZone:'America/Chicago'})+(sim.s>1?', '+sim.s+' times faster':'');
   midnightSound(r);var t=real(),L=locked();['boom','melt','sur'].forEach(function(k){var b=$(k),q=Math.max(0,Math.min(1,(cool[k][1]-t)/COOL[k]));b.lastChild.style.transform='scaleX('+q.toFixed(3)+')';b.classList.toggle('lock',L)});
-  var m=dj.msg&&t<dj.msg.u?dj.msg.t:'';if(m&&$('msg').textContent!==m)$('msg').textContent=m;$('msg').className=m?'on':''}
+  var m=dj.msg&&t<dj.msg.u?dj.msg.t:cityMsg(t);if(m&&$('msg').textContent!==m)$('msg').textContent=m;$('msg').className=m?'on':''}
 
 // ---------- Surprises ----------
 var fc=$('fx'),c2=fc.getContext('2d'),fxk=null,fx0=0,bits=[],fakeTxt='',fakeCls='',fakeSub='',LEN={fake:9000,ball:10000,confetti:8000,birds:8500,ufo:10000,duck:11000};
